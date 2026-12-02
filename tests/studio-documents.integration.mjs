@@ -789,6 +789,11 @@ test("separate captured invoice/proof emails include correct PDF and link, retry
     transport,
   );
   assert.equal(captured.length, 2);
+  for (const message of captured) {
+    assert.equal(message.from, "orders@recmamamade.com");
+    assert.equal(message.reply_to, "recmamamade@gmail.com");
+    assert.deepEqual(message.to, ["customer@example.invalid"]);
+  }
   assert.match(captured[0].text, /\/invoice\//);
   assert.doesNotMatch(captured[0].text, /design-proof|Approve Proof/);
   assert.match(captured[1].text, /\/design-proof\//);
@@ -817,7 +822,10 @@ test("separate captured invoice/proof emails include correct PDF and link, retry
       }),
     /not confirmed/,
   );
+  // Simulate an uncertain send frozen before the Reply-To field was introduced.
+  await sql`update commerce_studio_emails set payload=payload - 'reply_to' where request_id=${uncertain.requestId}`;
   await email.sendStudioEmail(uncertain, owner, "http://localhost:8080", transport);
+  assert.equal(Object.hasOwn(captured.at(-1), "reply_to"), false);
   assert.equal(
     (
       await sql`select count(*)::int n from commerce_studio_emails where request_id=${uncertain.requestId}`
