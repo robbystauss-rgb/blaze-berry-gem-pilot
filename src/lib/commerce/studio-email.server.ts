@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { getSql } from "@/lib/db";
+import { REC_MAMA_EMAIL } from "@/lib/rec-contact";
 import { audit } from "./core.server";
 import { orderEmailConfig } from "./order-email.server";
 import { documentByToken, studioAccess, studioBinary } from "./studio.server";
@@ -82,7 +83,7 @@ export async function sendStudioEmail(
     d.kind === "invoice"
       ? "View your itemized invoice and pay securely through Stripe. Payment status follows verified provider events."
       : "Review this exact proof version, then approve it or request changes. Approval is separate from payment.";
-  const payload = {
+  const basePayload = {
     from: process.env.REC_ORDER_EMAIL_FROM!,
     to: [to],
     subject,
@@ -96,6 +97,7 @@ export async function sendStudioEmail(
       },
     ],
   };
+  const payload = { ...basePayload, reply_to: REC_MAMA_EMAIL };
   if (Buffer.byteLength(JSON.stringify(payload)) > 30_000_000)
     throw Error("PDF is too large for safe email delivery. Use the private download link.");
   const claim = await sql.transaction(async (tx) => {
@@ -103,12 +105,18 @@ export async function sendStudioEmail(
     const [old] = await tx<{
       id: string;
       document_id: string;
-      payload: typeof payload;
+      payload: typeof basePayload & { reply_to?: string };
       state: string;
       created_at: string;
       updated_at: string;
     }>`select * from commerce_studio_emails where request_id=${p.requestId} for update`;
-    if (old && (old.document_id !== d.id || canonical(old.payload) !== canonical(payload)))
+    // Retry pre-release jobs with the exact payload already bound to the provider key.
+    if (
+      old &&
+      (old.document_id !== d.id ||
+        canonical(old.payload) !==
+          canonical(old.payload.reply_to === undefined ? basePayload : payload))
+    )
       throw Error("Email request contents changed. Review before starting a new send.");
     if (old && ["accepted", "delivered"].includes(old.state))
       return { id: old.id, skip: true, state: old.state };
@@ -124,7 +132,8 @@ export async function sendStudioEmail(
       await tx`update commerce_studio_emails set state='sending',attempts=attempts+1,updated_at=now() where id=${id}`;
     else
       await tx`insert into commerce_studio_emails(id,document_id,request_id,payload,state,attempts) values(${id},${d.id},${p.requestId},${JSON.stringify(payload)},'sending',1)`;
-    return { id, skip: false, state: "sending" };
+    const sendPayload = old && old.payload.reply_to === undefined ? basePayload : payload;
+    return { id, skip: false, state: "sending", payload: sendPayload };
   });
   if (claim.skip) return { id: claim.id, state: claim.state };
   let providerId: string | null = null,
@@ -138,7 +147,7 @@ export async function sendStudioEmail(
         "Content-Type": "application/json",
         "Idempotency-Key": "rec-studio:" + p.requestId,
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(claim.payload),
     });
     if (r.ok) {
       const j = (await r.json()) as { id?: string };

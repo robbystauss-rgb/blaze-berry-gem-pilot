@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { HatPreview, ShapeMark } from "@/components/hat/hat-preview";
 import { CheckoutPanel } from "@/components/build/checkout-panel";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   FAMILIES,
   FAMILY_ORDER,
@@ -30,6 +30,7 @@ import { dimensionLabel, physicalPatch } from "@/lib/patch-physical";
 import { quoteBuilder } from "@/lib/commerce/owner-api";
 import { usePriceBook, minimumPrice } from "@/lib/commerce/use-pricebook";
 import { MAX_NEW_UPLOAD_BYTES } from "@/lib/upload-limits";
+import { REC_MAMA_EMAIL } from "@/lib/rec-contact";
 
 type StepId = "hat" | "color" | "material" | "shape" | "design" | "position" | "review";
 
@@ -1020,11 +1021,10 @@ export function Builder({
                   Copy build
                 </Button>
                 <a
-                  href={`mailto:?subject=${encodeURIComponent("REC Mama Made order")}&body=${encodeURIComponent(summary)}`}
+                  className={buttonVariants({ variant: "outline" })}
+                  href={`mailto:${REC_MAMA_EMAIL}?subject=${encodeURIComponent("REC Mama Made order")}&body=${encodeURIComponent(summary)}`}
                 >
-                  <Button type="button" variant="outline">
-                    Email this build
-                  </Button>
+                  Email this build
                 </a>
               </div>
               {ready && (
