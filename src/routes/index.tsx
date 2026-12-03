@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, BadgeCheck, Box, Layers3, ScanLine, Sparkles } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { brandLogo } from "@/lib/brand-images";
 import { buttonVariants } from "@/components/ui/button";
 import { type FamilyId } from "@/lib/catalog";
@@ -52,41 +52,80 @@ const FEATURED: { id: FamilyId; kicker: string }[] = [
 ];
 
 const FLOW = [
-  { label: "Hat", detail: "Choose a verified model and color" },
-  { label: "Material", detail: "Pick from real REC material samples" },
-  { label: "Shape", detail: "Set the patch silhouette and size" },
-  { label: "Design", detail: "Add text or upload your artwork" },
-  { label: "Proof", detail: "Confirm placement before production" },
-  { label: "Made", detail: "Your approved build goes to production" },
+  {
+    label: "Build it",
+    detail: "Pick your hat and patch, then upload a logo or add your own text.",
+  },
+  {
+    label: "Review your order",
+    detail: "Check your design, quantity and current price before choosing a payment option.",
+  },
+  {
+    label: "Approve your proof",
+    detail: "Review the final engraving and placement before we start making it.",
+  },
 ];
+
+const usd = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2,
+});
 
 function Home() {
   const { content, projects, preview } = Route.useLoaderData();
   const book = usePriceBook();
   const work = useStudio((state) => state.work);
   const photos = galleryWork(work);
-  const [frame, setFrame] = useState(0);
-  const stage = useRef<HTMLDivElement>(null);
-  const [stageVisible, setStageVisible] = useState(false);
-
-  useEffect(() => {
-    if (!stage.current) return;
-    const observer = new IntersectionObserver(([entry]) => setStageVisible(entry.isIntersecting));
-    observer.observe(stage.current);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (photos.length < 2 || !stageVisible || content.heroMediaId) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const id = window.setInterval(
-      () => setFrame((value) => (value + 1) % Math.min(photos.length, 4)),
-      5200,
-    );
-    return () => window.clearInterval(id);
-  }, [photos.length, stageVisible, content.heroMediaId]);
-
-  const current = photos[frame] ?? photos[0];
+  const featured112 =
+    projects.find((project) => project.published.featured && project.published.family === "112") ??
+    projects.find((project) => project.published.family === "112");
+  const cover = featured112?.media.find((item) => item.id === featured112.published.coverId);
+  const existingWork = photos.find((entry) => entry.decision.modelId === "112") ?? photos[0];
+  const sources = [
+    content.heroMediaId
+      ? {
+          url: "/api/media/" + content.heroMediaId,
+          alt: "Finished custom work from REC Mama Made",
+          label: "Actual REC Mama Made work",
+          position: `${content.focalX}% ${content.focalY}%`,
+        }
+      : null,
+    cover
+      ? {
+          url: `/api/media/${cover.id}?v=${cover.version}`,
+          alt: cover.alt || featured112?.published.title || "Finished Richardson 112 custom hat",
+          label: "Finished Richardson 112",
+        }
+      : null,
+    existingWork && drivePhoto(existingWork.item.driveId, 900)
+      ? {
+          url: drivePhoto(existingWork.item.driveId, 900)!,
+          srcSet: existingWork.item.driveId.startsWith("/")
+            ? undefined
+            : `${drivePhoto(existingWork.item.driveId, 480)} 480w, ${drivePhoto(existingWork.item.driveId, 720)} 720w, ${drivePhoto(existingWork.item.driveId, 900)} 900w`,
+          alt: "Finished custom hat made by REC Mama Made",
+          label:
+            existingWork.decision.modelId === "112"
+              ? "Finished Richardson 112"
+              : "Actual REC Mama Made work",
+        }
+      : null,
+  ];
+  const [failedPhotoUrls, setFailedPhotoUrls] = useState<string[]>([]);
+  const hero = sources.find((source) => source && !failedPhotoUrls.includes(source.url));
+  const headline =
+    content.heroTitle === DEFAULT_STOREFRONT.heroTitle
+      ? "Custom patch hats, made for you."
+      : content.heroTitle;
+  const intro =
+    content.heroText === DEFAULT_STOREFRONT.heroText
+      ? "Pick a Richardson hat, add your logo or text, and approve a digital proof before we make it."
+      : content.heroText;
+  const heroPrice = book ? minimumPrice(book, "112") : null;
+  const ctaLabel =
+    content.ctaLabel === DEFAULT_STOREFRONT.ctaLabel ? "Build my hat" : content.ctaLabel;
 
   return (
     <>
@@ -95,77 +134,78 @@ function Home() {
           Private draft preview · Customers see the published version.
         </div>
       )}
-      <section className="home-reveal page-bottom-space">
-        <div className="site-container relative z-10 pt-6 sm:pt-10">
-          <div className="mx-auto max-w-5xl text-center">
-            <img
-              src={brandLogo.src}
-              srcSet={brandLogo.srcSet}
-              sizes="(min-width: 640px) 320px, 256px"
-              alt="REC Mama Made Louisiana wildflower logo, signed Eliecia Stauss"
-              width={1536}
-              height={1536}
-              fetchPriority="high"
-              className="mx-auto mb-6 h-auto w-64 max-w-full rounded-2xl sm:w-80"
-            />
-            <p className="home-reveal-eyebrow">REC Mama Made · Custom hats, reimagined</p>
-            <h1 className="home-reveal-title mt-4 font-display font-bold">{content.heroTitle}</h1>
-            <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-bark sm:text-xl sm:leading-8">
-              {content.heroText}
+      <section className="home-reveal">
+        <div className="site-container relative z-10 grid items-center gap-6 py-6 sm:gap-10 sm:py-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-14 lg:py-14">
+          <div className="min-w-0">
+            <div className="mb-4 flex items-center gap-3 sm:mb-5">
+              <img
+                src={brandLogo.src}
+                srcSet={brandLogo.srcSet}
+                sizes="(min-width: 640px) 64px, 48px"
+                alt=""
+                width={1536}
+                height={1536}
+                className="size-12 rounded-xl sm:size-16"
+              />
+              <p className="tech-label">REC Mama Made · Custom hats &amp; patches</p>
+            </div>
+            <h1 className="max-w-[14ch] font-display text-[clamp(2.55rem,6.3vw,5.8rem)] font-bold leading-[0.99] tracking-[-0.05em] text-ink">
+              {headline}
+            </h1>
+            <p className="mt-4 max-w-[48ch] text-base leading-7 text-bark sm:text-lg">{intro}</p>
+            <p className="mt-3 text-sm font-bold text-ink sm:text-base">
+              {heroPrice !== null && Number.isFinite(heroPrice)
+                ? `Richardson 112 + custom patch from ${usd.format(heroPrice / 100)}`
+                : "See current hat and patch pricing in the builder"}
             </p>
-            <div className="mt-8 flex flex-col justify-center gap-3 min-[420px]:flex-row min-[420px]:flex-wrap">
+            <div className="mt-5 flex flex-wrap gap-2.5 sm:gap-3">
               <Link
                 to={content.ctaPath}
+                search={content.ctaPath === "/order" ? { type: "hat" } : undefined}
                 onClick={() => useOrder.getState().set("orderType", "hat")}
                 className={buttonVariants({ size: "lg" })}
               >
-                {content.ctaLabel} <ArrowRight className="size-4" />
-              </Link>
-              <Link
-                to="/actual-work"
-                className={buttonVariants({ variant: "outline", size: "lg" })}
-              >
-                Shop finished examples
+                {ctaLabel} <ArrowRight className="size-4" aria-hidden="true" />
               </Link>
               <Link
                 to="/quote-request"
                 className={buttonVariants({ variant: "outline", size: "lg" })}
               >
-                Group / business quote
+                Get a bulk quote
               </Link>
             </div>
+            <Link
+              to="/actual-work"
+              className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-ink underline underline-offset-4"
+            >
+              See finished work <ArrowRight className="size-3.5" aria-hidden="true" />
+            </Link>
           </div>
 
-          <div ref={stage} className="home-reveal-stage mx-auto mt-10 max-w-5xl sm:mt-14">
-            <div className="home-reveal-orbit home-reveal-orbit-one" />
-            <div className="home-reveal-orbit home-reveal-orbit-two" />
-            {content.heroMediaId ? (
+          {hero ? (
+            <figure className="relative isolate overflow-hidden rounded-[1.65rem] border border-border bg-stage-photo shadow-[0_18px_48px_rgba(45,38,30,0.12)]">
               <img
-                src={"/api/media/" + content.heroMediaId}
-                alt="REC Mama Made finished custom work"
-                className="home-owner-hero"
-                loading="lazy"
-                fetchPriority="low"
-                style={{ objectPosition: `${content.focalX}% ${content.focalY}%` }}
+                src={hero.url}
+                alt={hero.alt}
+                srcSet={hero.srcSet}
+                sizes="(min-width: 1024px) min(50vw, 620px), calc(100vw - 32px)"
+                className={`aspect-[4/3] w-full sm:aspect-[5/4] ${hero.position ? "object-cover" : "bg-white object-contain"}`}
+                style={{ objectPosition: hero.position ?? "center" }}
+                fetchPriority="high"
+                onError={() => setFailedPhotoUrls((urls) => [...urls, hero.url])}
               />
-            ) : current ? (
-              <img
-                key={current.item.id}
-                src={drivePhoto(current.item.driveId, 1800) ?? ""}
-                alt="Finished REC Mama Made custom hat"
-                className="stage-in relative z-10 mx-auto h-auto max-h-[min(58vh,620px)] w-auto max-w-[92%] object-contain"
-                decoding="async"
-                loading="lazy"
-                fetchPriority="low"
-              />
-            ) : (
-              <p className="relative z-10 text-sm text-bark">Finished work is loading.</p>
-            )}
-            <div className="home-reveal-caption">
-              <span>Designed by you.</span>
-              <span>Made by REC Mama Made.</span>
-            </div>
-          </div>
+              <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-5 pb-4 pt-10 text-sm font-semibold text-white">
+                {hero.label}
+              </figcaption>
+            </figure>
+          ) : (
+            <Link
+              to="/actual-work"
+              className="grid min-h-40 place-content-center rounded-[1.65rem] border border-border bg-stage-photo p-6 text-center text-sm font-semibold text-ink underline underline-offset-4"
+            >
+              Explore finished work from our shop
+            </Link>
+          )}
         </div>
       </section>
 
@@ -176,18 +216,18 @@ function Home() {
       <section className="site-container section-space">
         <div className="safe-grid grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(240px,0.42fr)] md:items-end">
           <div>
-            <p className="tech-label">BUILD PROTOCOL / 02</p>
+            <p className="tech-label">WHAT TO EXPECT</p>
             <h2 className="mt-3 max-w-3xl font-display text-[clamp(2.35rem,7vw,4.8rem)] font-bold leading-[0.98] tracking-[-0.05em] text-ink">
-              Your idea, translated into a production-ready build.
+              From your design to a finished hat.
             </h2>
           </div>
           <p className="max-w-[48ch] text-sm leading-7 text-bark md:justify-self-end">
-            Every decision stays visible as you move through the builder, with the final engraving
-            and placement confirmed in your digital proof.
+            The builder shows an estimate and a live preview. Your digital proof is what you approve
+            before production.
           </p>
         </div>
 
-        <ol className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ol className="mt-7 grid gap-3 sm:grid-cols-3">
           {FLOW.map((step, index) => (
             <li key={step.label} className="hairline-card lift-card rounded-2xl p-5 sm:p-6">
               <div className="flex items-center justify-between">
@@ -200,7 +240,7 @@ function Home() {
                   <BadgeCheck className="size-4 text-accent" />
                 )}
               </div>
-              <h3 className="mt-6 text-xl font-bold text-ink">{step.label}</h3>
+              <h3 className="mt-3 text-xl font-bold text-ink">{step.label}</h3>
               <p className="mt-2 text-sm leading-6 text-bark">{step.detail}</p>
             </li>
           ))}
@@ -400,7 +440,7 @@ function Home() {
           <PublishedGallery projects={projects} featured />
         </div>
       )}
-      {content.leadTime && (
+      {content.leadTime && content.leadTime !== DEFAULT_STOREFRONT.leadTime && (
         <p className="site-container page-bottom-space text-center text-bark">{content.leadTime}</p>
       )}
     </>

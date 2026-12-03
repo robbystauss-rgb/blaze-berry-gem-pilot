@@ -939,28 +939,41 @@ export function Builder({
                   />
                 )}
               </ul>
+              <p className="mt-4 rounded-xl bg-stage px-4 py-3 text-sm leading-6 text-stage-ink">
+                <strong>What happens next:</strong> Check your price and payment options here. We’ll
+                send a digital proof to the email you enter below. You approve it before your build
+                goes into production.
+              </p>
               <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_6rem]">
-                <input
-                  value={draft.customerName}
-                  onChange={(event) => draft.set("customerName", event.target.value)}
-                  placeholder="Name"
-                  className="min-w-0 rounded-xl bg-stage px-3 py-3 ring-1 ring-stage-line"
-                />
-                <input
-                  value={draft.customerEmail}
-                  onChange={(event) => draft.set("customerEmail", event.target.value)}
-                  placeholder="Email"
-                  type="email"
-                  className="min-w-0 rounded-xl bg-stage px-3 py-3 ring-1 ring-stage-line"
-                />
-                <input
-                  type="number"
-                  min={1}
-                  aria-label="Quantity"
-                  value={draft.quantity}
-                  onChange={(event) => draft.set("quantity", Number(event.target.value) || 1)}
-                  className="min-w-0 rounded-xl bg-stage px-3 py-3 ring-1 ring-stage-line"
-                />
+                <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
+                  Name
+                  <input
+                    value={draft.customerName}
+                    onChange={(event) => draft.set("customerName", event.target.value)}
+                    autoComplete="name"
+                    className="min-w-0 rounded-xl bg-stage px-3 py-3 font-normal ring-1 ring-stage-line"
+                  />
+                </label>
+                <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
+                  Proof email
+                  <input
+                    value={draft.customerEmail}
+                    onChange={(event) => draft.set("customerEmail", event.target.value)}
+                    type="email"
+                    autoComplete="email"
+                    className="min-w-0 rounded-xl bg-stage px-3 py-3 font-normal ring-1 ring-stage-line"
+                  />
+                </label>
+                <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
+                  Quantity
+                  <input
+                    type="number"
+                    min={1}
+                    value={draft.quantity}
+                    onChange={(event) => draft.set("quantity", Number(event.target.value) || 1)}
+                    className="min-w-0 rounded-xl bg-stage px-3 py-3 font-normal ring-1 ring-stage-line"
+                  />
+                </label>
               </div>
               <p className="mt-3 text-sm leading-6 text-stage-muted">
                 {patchOnly
@@ -1001,6 +1014,7 @@ export function Builder({
                 onChange={(event) => draft.set("notes", event.target.value)}
                 rows={3}
                 placeholder="Notes for the proof"
+                aria-label="Notes for the proof"
                 className="mt-3 w-full resize-y rounded-xl bg-stage px-3 py-3 text-sm ring-1 ring-stage-line"
               />
               <div className="mt-4 flex flex-wrap gap-2">
