@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, BadgeCheck, Box, Layers3, ScanLine, Sparkles } from "lucide-react";
 import { useState } from "react";
+import { storefrontHeroSources } from "@/lib/home-hero-media";
 import { brandLogo } from "@/lib/brand-images";
 import { buttonVariants } from "@/components/ui/button";
 import { type FamilyId } from "@/lib/catalog";
@@ -78,43 +79,18 @@ function Home() {
   const book = usePriceBook();
   const work = useStudio((state) => state.work);
   const photos = galleryWork(work);
-  const featured112 =
-    projects.find((project) => project.published.featured && project.published.family === "112") ??
-    projects.find((project) => project.published.family === "112");
-  const cover = featured112?.media.find((item) => item.id === featured112.published.coverId);
-  const existingWork = photos.find((entry) => entry.decision.modelId === "112") ?? photos[0];
-  const sources = [
-    content.heroMediaId
-      ? {
-          url: "/api/media/" + content.heroMediaId,
-          alt: "Finished custom work from REC Mama Made",
-          label: "Actual REC Mama Made work",
-          position: `${content.focalX}% ${content.focalY}%`,
-        }
-      : null,
-    cover
-      ? {
-          url: `/api/media/${cover.id}?v=${cover.version}`,
-          alt: cover.alt || featured112?.published.title || "Finished Richardson 112 custom hat",
-          label: "Finished Richardson 112",
-        }
-      : null,
-    existingWork && drivePhoto(existingWork.item.driveId, 900)
-      ? {
-          url: drivePhoto(existingWork.item.driveId, 900)!,
-          srcSet: existingWork.item.driveId.startsWith("/")
-            ? undefined
-            : `${drivePhoto(existingWork.item.driveId, 480)} 480w, ${drivePhoto(existingWork.item.driveId, 720)} 720w, ${drivePhoto(existingWork.item.driveId, 900)} 900w`,
-          alt: "Finished custom hat made by REC Mama Made",
-          label:
-            existingWork.decision.modelId === "112"
-              ? "Finished Richardson 112"
-              : "Actual REC Mama Made work",
-        }
-      : null,
-  ];
+  const sources = storefrontHeroSources(projects, content);
   const [failedPhotoUrls, setFailedPhotoUrls] = useState<string[]>([]);
-  const hero = sources.find((source) => source && !failedPhotoUrls.includes(source.url));
+  const hero = sources.find((source) => !failedPhotoUrls.includes(source.url));
+  const offerHeroThumbnail = hero && !failedPhotoUrls.includes(hero.thumbnail);
+  const handleHeroImageFailure = (image: HTMLImageElement) => {
+    if (!hero) return;
+    const triedThumbnail =
+      image.currentSrc.endsWith("&thumbnail=1") ||
+      (!image.currentSrc && offerHeroThumbnail && window.matchMedia("(max-width: 480px)").matches);
+    const failed = triedThumbnail ? hero.thumbnail : hero.url;
+    setFailedPhotoUrls((urls) => (urls.includes(failed) ? urls : [...urls, failed]));
+  };
   const headline =
     content.heroTitle === DEFAULT_STOREFRONT.heroTitle
       ? "Custom patch hats, made for you."
@@ -184,16 +160,22 @@ function Home() {
 
           {hero ? (
             <figure className="relative isolate overflow-hidden rounded-[1.65rem] border border-border bg-stage-photo shadow-[0_18px_48px_rgba(45,38,30,0.12)]">
-              <img
-                src={hero.url}
-                alt={hero.alt}
-                srcSet={hero.srcSet}
-                sizes="(min-width: 1024px) min(50vw, 620px), calc(100vw - 32px)"
-                className={`aspect-[4/3] w-full sm:aspect-[5/4] ${hero.position ? "object-cover" : "bg-white object-contain"}`}
-                style={{ objectPosition: hero.position ?? "center" }}
-                fetchPriority="high"
-                onError={() => setFailedPhotoUrls((urls) => [...urls, hero.url])}
-              />
+              <picture key={offerHeroThumbnail ? hero.thumbnail : hero.url}>
+                {offerHeroThumbnail && (
+                  <source media="(max-width: 480px)" srcSet={hero.thumbnail} />
+                )}
+                <img
+                  src={hero.url}
+                  alt={hero.alt}
+                  className={`aspect-[4/3] w-full sm:aspect-[5/4] ${hero.position ? "object-cover" : "bg-white object-contain"}`}
+                  style={{ objectPosition: hero.position ?? "center" }}
+                  fetchPriority="high"
+                  onError={(event) => handleHeroImageFailure(event.currentTarget)}
+                  ref={(image) => {
+                    if (image?.complete && !image.naturalWidth) handleHeroImageFailure(image);
+                  }}
+                />
+              </picture>
               <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-5 pb-4 pt-10 text-sm font-semibold text-white">
                 {hero.label}
               </figcaption>
